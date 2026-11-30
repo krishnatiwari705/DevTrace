@@ -12,8 +12,10 @@ from devtrace.models.github import (
     GitHubRepositoryListResponse,
     WorkflowRunListResponse,
 )
+from devtrace.models.investigation import AIInvestigationRequest, AIInvestigationResponse
 from devtrace.services.github_client import GitHubClientError
 from devtrace.services.github_integration import GitHubIntegrationService
+from devtrace.services.investigation import InvestigationService
 from devtrace.services.log_analysis import LogAnalyzer
 
 router = APIRouter()
@@ -43,6 +45,15 @@ def _raise_github_http_error(error: GitHubClientError) -> None:
     raise HTTPException(status_code=error.status_code, detail=error.public_detail)
 
 
+def get_investigation_service() -> Generator[InvestigationService, None, None]:
+    """Create an optional-AI graph service; lack of Gemini config is not an error."""
+    service = InvestigationService.from_environment()
+    try:
+        yield service
+    finally:
+        service.close()
+
+
 @router.get("/health", tags=["system"])
 def health() -> dict[str, str]:
     """Return liveness state without depending on external services."""
@@ -63,6 +74,19 @@ def ready() -> dict[str, object]:
 def analyze_logs(request: AnalyzeLogsRequest) -> AnalyzeLogsResponse:
     """Analyze a submitted CI/CD log using deterministic rules only."""
     return _analyzer.analyze(request.logs)
+
+
+@router.post(
+    "/api/v1/investigate-logs",
+    response_model=AIInvestigationResponse,
+    tags=["investigation"],
+)
+def investigate_logs(
+    request: AIInvestigationRequest,
+    service: Annotated[InvestigationService, Depends(get_investigation_service)],
+) -> AIInvestigationResponse:
+    """Return deterministic findings plus optional verified AI hypotheses."""
+    return service.investigate(request.logs)
 
 
 @router.get(

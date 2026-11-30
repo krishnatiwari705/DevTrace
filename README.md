@@ -45,6 +45,18 @@ Read-only endpoints:
 
 The analysis endpoint verifies the selected run concluded with `failure`, downloads its GitHub-provided log archive, removes credentials before evidence extraction, and returns the existing deterministic analysis format. See [docs/milestone-2.md](docs/milestone-2.md) for limitations and error behavior.
 
+## AI investigation (optional)
+
+`POST /api/v1/investigate-logs` adds an evidence-grounded LangGraph investigation without changing `POST /api/v1/analyze-logs`. It always returns the deterministic baseline. Gemini is optional: when disabled, unconfigured, unavailable, timed out, or invalid, the endpoint returns a deterministic fallback report.
+
+```powershell
+$env:DEVTRACE_AI_ENABLED = "true"
+$env:GEMINI_API_KEY = "your-key"
+$env:DEVTRACE_GEMINI_MODEL = "gemini-2.5-flash"
+```
+
+Only redacted and context-bounded evidence is sent to Gemini. See [docs/milestone-3.md](docs/milestone-3.md) for the graph, evidence-verification rules, and limitations.
+
 ## API example
 
 ```bash
@@ -71,5 +83,5 @@ docker run --rm -p 8000:8000 devtrace
 
 ## Deliberately deferred
 
-LangGraph agents, LLM reasoning, MCP integrations, RAG, PostgreSQL, Redis, background workers, and OpenTelemetry are not implemented in this milestone. The current service should not be described as production ready.
+MCP integrations, RAG, PostgreSQL, Redis, background workers, and OpenTelemetry are not implemented in this milestone. The current service should not be described as production ready.
 
