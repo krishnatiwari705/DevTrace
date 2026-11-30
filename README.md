@@ -10,6 +10,7 @@ DevTrace is an incremental, security-conscious CI/CD failure investigation backe
 - Conservative probable-cause statements and bounded confidence scores.
 - Secret redaction before logs are analyzed or returned.
 - A default-deny tool-permission policy with human approval required for write/destructive actions.
+- Read-only GitHub REST integration for repositories, workflow runs, and failed-run log analysis.
 - Unit and API tests.
 
 ## Quick start
@@ -25,6 +26,24 @@ uvicorn devtrace.main:app --reload
 ```
 
 Open `http://127.0.0.1:8000/docs` for the interactive OpenAPI UI.
+
+## GitHub Actions integration
+
+Create a **fine-grained personal access token** restricted to the repositories DevTrace should inspect. Grant only **Metadata: Read** and **Actions: Read** permissions. Store it in your local environment; never commit it:
+
+```powershell
+$env:DEVTRACE_GITHUB_TOKEN = "your-token"
+```
+
+Alternatively, copy `.env.example` to a local `.env` file and load it through your development environment. DevTrace does not load `.env` files itself and never returns the token.
+
+Read-only endpoints:
+
+- `GET /api/v1/github/repositories`
+- `GET /api/v1/github/repositories/{owner}/{repo}/workflow-runs?status=failure`
+- `GET /api/v1/github/repositories/{owner}/{repo}/workflow-runs/{run_id}/analysis`
+
+The analysis endpoint verifies the selected run concluded with `failure`, downloads its GitHub-provided log archive, removes credentials before evidence extraction, and returns the existing deterministic analysis format. See [docs/milestone-2.md](docs/milestone-2.md) for limitations and error behavior.
 
 ## API example
 
@@ -52,5 +71,5 @@ docker run --rm -p 8000:8000 devtrace
 
 ## Deliberately deferred
 
-LangGraph agents, LLM reasoning, MCP integrations, RAG, GitHub integration, PostgreSQL, Redis, background workers, and OpenTelemetry are not implemented in this milestone. The current service should not be described as production ready.
+LangGraph agents, LLM reasoning, MCP integrations, RAG, PostgreSQL, Redis, background workers, and OpenTelemetry are not implemented in this milestone. The current service should not be described as production ready.
 
