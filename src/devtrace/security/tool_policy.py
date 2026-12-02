@@ -1,7 +1,13 @@
-"""Default-deny policy for future external tool execution."""
+"""Default-deny policy for external tool execution."""
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from devtrace.security.approval import ApprovalStore
 
 
 class ToolOperation(StrEnum):
@@ -30,6 +36,11 @@ class ToolPermissionPolicy:
         "create_issue": ToolOperation.WRITE,
         "rerun_workflow": ToolOperation.WRITE,
         "cancel_workflow": ToolOperation.DESTRUCTIVE,
+        "list_repositories": ToolOperation.READ,
+        "list_workflow_runs": ToolOperation.READ,
+        "fetch_failed_workflow_logs": ToolOperation.READ,
+        "analyze_ci_logs": ToolOperation.READ,
+        "investigate_failed_workflow": ToolOperation.READ,
     }
 
     def evaluate(
@@ -37,25 +48,59 @@ class ToolPermissionPolicy:
         tool_name: str,
         operation: ToolOperation,
         *,
-        human_approved: bool = False,
+        approval_id: str | None = None,
+        approval_store: ApprovalStore | None = None,
     ) -> PermissionDecision:
-        """Evaluate a requested operation without performing any action."""
+        """Evaluate an operation without performing the requested action."""
         registered_operation = self._allowed_tools.get(tool_name)
+
         if registered_operation is None:
-            return PermissionDecision(False, False, "Unknown tool denied by default.")
+            return PermissionDecision(
+                False,
+                False,
+                "Unknown tool denied by default.",
+            )
 
         if registered_operation is not operation:
-            return PermissionDecision(False, False, "Tool operation does not match its allowlisted policy.")
+            return PermissionDecision(
+                False,
+                False,
+                "Tool operation does not match its allowlisted policy.",
+            )
 
         if operation is ToolOperation.READ:
-            return PermissionDecision(True, False, "Allowlisted read-only tool.")
+            return PermissionDecision(
+                True,
+                False,
+                "Allowlisted read-only tool.",
+            )
 
-        if not human_approved:
+        if approval_id is None or approval_store is None:
             return PermissionDecision(
                 False,
                 True,
-                "Explicit human approval is required for write or destructive operations.",
+                "A verified human approval record is required.",
             )
 
-        return PermissionDecision(True, True, "Explicit human approval recorded.")
+        try:
+            approved = approval_store.is_approved(
+                approval_id,
+                tool_name,
+                operation,
+            )
+        except Exception:
+            # Authorization must fail closed if the approval store is unavailable.
+            approved = False
 
+        if not approved:
+            return PermissionDecision(
+                False,
+                True,
+                "No matching approved request was found.",
+            )
+
+        return PermissionDecision(
+            True,
+            True,
+            "Verified approval record found for this tool and operation.",
+        )

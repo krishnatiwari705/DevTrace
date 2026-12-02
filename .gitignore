@@ -13,4 +13,6 @@ dist/
 build/
 work/
 outputs/
+.devtrace/
 
+.vscode/

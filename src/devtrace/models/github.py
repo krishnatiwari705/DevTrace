@@ -59,3 +59,14 @@ class FailedWorkflowRunAnalysisResponse(BaseModel):
     workflow_run: WorkflowRun
     log_files_processed: list[str]
     analysis: AnalyzeLogsResponse
+
+
+class FailedWorkflowLogsResponse(BaseModel):
+    """Bounded, redacted log material from a GitHub Actions failed run."""
+
+    repository: str
+    workflow_run: WorkflowRun
+    log_files_processed: list[str]
+    line_count: int = Field(ge=1)
+    log_excerpt: str = Field(min_length=1)
+    truncated: bool

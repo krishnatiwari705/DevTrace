@@ -1,0 +1,66 @@
+services:
+  devtrace:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: devtrace-api
+
+    ports:
+      - "127.0.0.1:8001:8000"
+
+    env_file:
+      - .env
+
+    environment:
+      DEVTRACE_RAG_PERSIST_DIRECTORY: /app/.devtrace/chroma
+      DEVTRACE_DATABASE_ENABLED: "true"
+      DEVTRACE_DATABASE_URL: postgresql+psycopg://devtrace:${POSTGRES_PASSWORD}@postgres:5432/devtrace
+
+    volumes:
+      - devtrace-data:/app/.devtrace
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  postgres:
+    image: postgres:17-alpine
+
+    container_name: devtrace-postgres
+
+    environment:
+      POSTGRES_DB: devtrace
+      POSTGRES_USER: devtrace
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devtrace -d devtrace"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  devtrace-data:
+  postgres-data:

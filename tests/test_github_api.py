@@ -1,11 +1,14 @@
 """API contract tests for GitHub integration routes."""
 
 from fastapi.testclient import TestClient
+import httpx
 
 from devtrace.api.routes import get_github_service
+from devtrace.config import GitHubSettings
 from devtrace.main import app
 from devtrace.models.github import GitHubRepositoryListResponse
-from devtrace.services.github_client import GitHubAuthenticationError
+from devtrace.services.github_client import GitHubAuthenticationError, GitHubClient
+from devtrace.services.github_integration import GitHubIntegrationService
 
 client = TestClient(app)
 
@@ -69,3 +72,50 @@ def test_github_authentication_error_is_sanitized() -> None:
 
     assert response.status_code == 401
     assert "unit-test-token" not in response.text
+
+
+def test_github_api_redacts_upstream_repository_and_workflow_metadata() -> None:
+    secret = "api-metadata-secret-not-for-output"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/user/repos":
+            return httpx.Response(200, json=[{
+                "id": 1,
+                "owner": {"login": f"token={secret}"},
+                "name": f"token={secret}",
+                "full_name": f"token={secret}",
+                "private": True,
+                "html_url": f"https://user:{secret}@github.com/acme/demo?token={secret}",
+            }])
+        return httpx.Response(200, json={"total_count": 1, "workflow_runs": [{
+            "id": 42,
+            "name": f"token={secret}",
+            "display_title": f"Authorization: Bearer {secret}",
+            "status": "completed",
+            "conclusion": "failure",
+            "html_url": f"https://user:{secret}@github.com/acme/demo/actions/runs/42?token={secret}",
+            "head_branch": f"token={secret}",
+            "head_sha": f"token={secret}",
+        }]})
+
+    http_client = httpx.Client(
+        base_url="https://api.github.com",
+        transport=httpx.MockTransport(handler),
+        headers={"Authorization": "Bearer unit-test-token"},
+    )
+    service = GitHubIntegrationService(
+        GitHubClient(GitHubSettings(token="unit-test-token"), client=http_client)
+    )
+    app.dependency_overrides[get_github_service] = lambda: service
+    try:
+        repositories = client.get("/api/v1/github/repositories")
+        runs = client.get("/api/v1/github/repositories/acme/demo/workflow-runs?status=failure")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert repositories.status_code == 200
+    assert runs.status_code == 200
+    assert secret not in repositories.text
+    assert secret not in runs.text
+    assert "?token=" not in repositories.text
+    assert "?token=" not in runs.text
