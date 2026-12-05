@@ -1,3 +1,4 @@
+
 """ASGI application entry point and resource lifecycle."""
 
 from __future__ import annotations
@@ -5,6 +6,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from devtrace.api.routes import router
 from devtrace.config import DatabaseSettings
@@ -44,6 +46,18 @@ app = FastAPI(
         "with deterministic analysis and optional AI."
     ),
     lifespan=lifespan,
+)
+
+# Allow the local Next.js frontend to communicate with FastAPI.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(router)
